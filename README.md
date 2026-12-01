@@ -8,7 +8,9 @@ app_port: 7860
 pinned: false
 ---
 
-# Heart Disease Risk Prediction API
+# Heart-Disease-Detection
+
+Heart Disease Risk Prediction API
 
 FastAPI service for the trained heart-disease pipeline. It exposes interactive
 OpenAPI documentation at `/docs`, a health probe at `/health`, and `POST /predict`.
