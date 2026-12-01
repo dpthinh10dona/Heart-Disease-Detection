@@ -1,0 +1,83 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-background: #F9F8F6;
+  --color-surface: #FFFFFF;
+  --color-surface-muted: #F2EFE9;
+  --color-ink: #18181B;
+  --color-ink-muted: #52525B;
+  --color-ink-subtle: #71717A;
+  --color-accent: #9F1239;
+  --color-accent-hover: #881337;
+
+  --font-sans: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-serif), ui-serif, Georgia, serif;
+  --font-mono: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    background-color: #F9F8F6;
+    color: #18181B;
+  }
+
+  ::selection {
+    background-color: rgba(159, 18, 57, 0.14);
+    color: #18181B;
+  }
+
+  /* Custom subtle scrollbar */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: #F2EFE9;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: rgba(24, 24, 27, 0.2);
+    border-radius: 9999px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(24, 24, 27, 0.35);
+  }
+}
+
+@keyframes skeleton-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.skeleton-line {
+  background: linear-gradient(
+    90deg,
+    rgba(24, 24, 27, 0.05) 25%,
+    rgba(24, 24, 27, 0.11) 50%,
+    rgba(24, 24, 27, 0.05) 75%
+  );
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.6s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+@keyframes panel-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-panel-reveal {
+  animation: panel-reveal 480ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
