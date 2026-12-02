@@ -16,6 +16,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field
 from sklearn.base import BaseEstimator, TransformerMixin
+from sklearn.feature_selection import mutual_info_classif
 
 
 RAW_FEATURES = [
@@ -52,9 +53,16 @@ class ClinicalHeartFeatureEngineer(BaseEstimator, TransformerMixin):
         return frame
 
 
-# The artifact was saved from a training script, where the class belonged to
-# __main__. Register it there before joblib unpickles the pipeline.
+# The fitted SelectKBest stores this training-time callable by reference. Its
+# transform step uses the saved feature mask, so inference does not call it.
+def mi_score_func(X: Any, y: Any) -> np.ndarray:
+    return mutual_info_classif(X, y, random_state=42)
+
+
+# The artifact was saved from a training script, where these names belonged to
+# __main__. Register both before joblib unpickles the pipeline.
 setattr(sys.modules["__main__"], "ClinicalHeartFeatureEngineer", ClinicalHeartFeatureEngineer)
+setattr(sys.modules["__main__"], "mi_score_func", mi_score_func)
 
 
 class HeartDiseaseInput(BaseModel):
