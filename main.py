@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import logging
 import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -22,6 +23,8 @@ RAW_FEATURES = [
     "exang", "oldpeak", "slope", "ca", "thal",
 ]
 DEFAULT_THRESHOLD = float(os.getenv("PREDICTION_THRESHOLD", "0.5"))
+logger = logging.getLogger("uvicorn.error")
+APP_DIR = Path(__file__).resolve().parent
 
 
 class ClinicalHeartFeatureEngineer(BaseEstimator, TransformerMixin):
@@ -82,12 +85,14 @@ def configured_origins() -> list[str]:
 def model_path() -> Path:
     """Prefer the deploy name; retain local compatibility with the supplied artifact."""
     configured = os.getenv("MODEL_PATH")
-    candidates = [Path(configured)] if configured else []
-    candidates += [Path("heart_disease_pipeline.joblib"), Path("heart_disease_production_pipeline.joblib")]
+    candidates = [Path(configured)] if configured else [
+        APP_DIR / "heart_disease_pipeline.joblib",
+        APP_DIR / "heart_disease_production_pipeline.joblib",
+    ]
     for candidate in candidates:
         if candidate.is_file():
             return candidate
-    raise FileNotFoundError("No model file found. Set MODEL_PATH or add heart_disease_pipeline.joblib.")
+    raise FileNotFoundError(f"No model file found at: {', '.join(map(str, candidates))}")
 
 
 def load_model() -> Any:
@@ -102,6 +107,7 @@ async def lifespan(app: FastAPI):
     except Exception as exc:  # Keep /health available for deployment diagnostics.
         app.state.model = None
         app.state.model_error = str(exc)
+        logger.exception("Failed to load heart disease model")
     yield
 
 
