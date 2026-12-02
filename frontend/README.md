@@ -41,6 +41,6 @@ Chạy Backend từ thư mục gốc bằng `uvicorn main:app --reload --port 78
 
 | Tên biến | Giá trị ví dụ | Môi trường |
 | --- | --- | --- |
-| `NEXT_PUBLIC_API_URL` | `https://<ten-tai-khoan>-<ten-space>.hf.space` | Production, Preview, Development |
+| `NEXT_PUBLIC_API_URL` | `https://<ten-service>.onrender.com` | Production, Preview, Development |
 
 3. Lưu ý phía Backend FastAPI: cần bật **CORS (`CORSMiddleware`)** cho phép domain Vercel (ví dụ `https://<project>.vercel.app`) gọi `POST /predict` với `Content-Type: application/json`.

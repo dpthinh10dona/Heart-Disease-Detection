@@ -100,7 +100,7 @@ export function PredictionPanel({
                 Máy chủ đang khởi động lại (Cold Start)
               </p>
               <p className="mt-1">
-                Backend trên Hugging Face Spaces có thể đang thức giấc từ trạng thái ngủ.
+                Backend trên Render có thể đang thức giấc từ trạng thái ngủ.
                 Vui lòng giữ nguyên trang trong khoảng 15–30 giây để hệ thống nạp mô hình.
               </p>
             </div>

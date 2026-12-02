@@ -1,16 +1,6 @@
----
-title: Heart Disease Risk API
-emoji: ❤️
-colorFrom: red
-colorTo: red
-sdk: docker
-app_port: 7860
-pinned: false
----
-
 # Heart-Disease-Detection
 
-Heart Disease Risk Prediction API
+Heart Disease Risk Prediction API (Render backend + Vercel frontend)
 
 FastAPI service for the trained heart-disease pipeline. It exposes interactive
 OpenAPI documentation at `/docs`, a health probe at `/health`, and `POST /predict`.
@@ -50,14 +40,24 @@ Example response:
 The 13 required input columns are: `age`, `sex`, `cp`, `trestbps`, `chol`, `fbs`,
 `restecg`, `thalach`, `exang`, `oldpeak`, `slope`, `ca`, and `thal`.
 
-## Deploy to Hugging Face Spaces
+## Deploy backend to Render (Free)
 
-1. Create a new Space and choose **Docker** as its SDK.
-2. Upload/push `main.py`, `requirements.txt`, `Dockerfile`, `README.md`, and the model artifact.
-   This repository's Dockerfile maps its supplied `heart_disease_production_pipeline.joblib`
-   to `heart_disease_pipeline.joblib` inside the image.
-3. Wait for the Space build to finish, then open `https://<user>-<space>.hf.space/docs`.
-4. Call `https://<user>-<space>.hf.space/health` first, then invoke `/predict` from `/docs`
-   or from your frontend.
+1. Push this repository, including `heart_disease_production_pipeline.joblib`, to GitHub.
+2. In Render, choose **New → Web Service**, connect the repository, and select the **Free** plan.
+3. Use the repository root as Root Directory and choose **Python 3** (not Docker).
+   Render can read `render.yaml`, or enter these settings manually:
+   Build Command: `pip install -r requirements.txt`;
+   Start Command: `uvicorn main:app --host 0.0.0.0 --port $PORT`;
+   Health Check Path: `/health`. `.python-version` pins Python 3.11.
+4. After deployment, verify `https://<your-service>.onrender.com/health`, then
+   open `/docs` on the same domain and test `POST /predict`.
+5. In the Vercel frontend project, set `NEXT_PUBLIC_API_URL` to
+   `https://<your-service>.onrender.com` (without `/predict`) and redeploy.
+   Once you know the frontend domain, set `ALLOWED_ORIGINS` on Render to
+   `https://<your-project>.vercel.app` and redeploy the backend.
+
+Render Free services can sleep after 15 minutes of inactivity; the first request
+afterwards may take about a minute. The model file is committed with the code and
+does not need persistent storage. `Dockerfile` remains available for local Docker use.
 
 > This API is a technical risk-estimation tool, not medical advice or a diagnostic device.

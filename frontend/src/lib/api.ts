@@ -87,7 +87,7 @@ function normalizePredictionResponse(data: Record<string, unknown>): PredictionR
 }
 
 export interface PredictOptions {
-  /** Thời gian chờ tối đa (ms), mặc định 45s để xử lý cold start trên Hugging Face Spaces */
+  /** Thời gian chờ tối đa (ms), mặc định 120s để xử lý cold start trên Render Free */
   timeoutMs?: number;
   /** Ngưỡng (ms) để kích hoạt thông báo cold start, mặc định 3.8s */
   coldStartThresholdMs?: number;
@@ -100,7 +100,7 @@ export async function predictHeartDisease(
   options: PredictOptions = {}
 ): Promise<PredictionResult> {
   const {
-    timeoutMs = 45000,
+    timeoutMs = 120000,
     coldStartThresholdMs = 3800,
     onColdStartNotice,
     signal,
@@ -168,7 +168,7 @@ export async function predictHeartDisease(
     if (error instanceof DOMException && error.name === "AbortError") {
       if (timedOut) {
         throw new ApiClientError(
-          "Quá thời gian chờ phản hồi từ máy chủ (45 giây). Nếu Backend trên Hugging Face Spaces vừa khởi động lại, vui lòng thử bấm Dự đoán thêm một lần nữa.",
+          "Quá thời gian chờ phản hồi từ máy chủ (120 giây). Nếu Backend trên Render vừa khởi động lại, vui lòng thử bấm Dự đoán thêm một lần nữa.",
           { isTimeout: true }
         );
       }
