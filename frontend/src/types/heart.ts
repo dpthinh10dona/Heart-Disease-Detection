@@ -46,10 +46,6 @@ export interface PredictionResult {
   prediction: 0 | 1;
   /** Mức độ nguy cơ được chuẩn hóa */
   riskLevel: RiskLevel;
-  /** Nhãn tiếng Việt hiển thị */
-  riskLabel: string;
-  /** Diễn giải ngắn gọn mang tính tham khảo */
-  summary: string;
   /** Dữ liệu gốc trả về từ FastAPI (nếu cần đối chiếu) */
   raw?: Record<string, unknown>;
 }
@@ -91,7 +87,6 @@ export interface NumericRangeRule {
   max: number;
   step: string;
   unit: string;
-  label: string;
 }
 
 export const NUMERIC_RULES: Record<
@@ -103,76 +98,71 @@ export const NUMERIC_RULES: Record<
     max: 110,
     step: "1",
     unit: "tuổi",
-    label: "Tuổi",
   },
   trestbps: {
     min: 70,
     max: 240,
     step: "1",
     unit: "mmHg",
-    label: "Huyết áp lúc nghỉ",
   },
   chol: {
     min: 100,
     max: 600,
     step: "1",
     unit: "mg/dL",
-    label: "Cholesterol huyết thanh",
   },
   thalach: {
     min: 60,
     max: 230,
     step: "1",
     unit: "bpm",
-    label: "Nhịp tim tối đa",
   },
   oldpeak: {
     min: 0,
     max: 7,
     step: "0.1",
     unit: "mm",
-    label: "Độ chênh xuống ST (oldpeak)",
   },
 };
 
 export const SELECT_OPTIONS = {
   sex: [
-    { value: "1", label: "Nam" },
-    { value: "0", label: "Nữ" },
+    { value: "1", label: { vi: "Nam", en: "Male" } },
+    { value: "0", label: { vi: "Nữ", en: "Female" } },
   ],
   cp: [
-    { value: "1", label: "1 — Đau thắt ngực điển hình" },
-    { value: "2", label: "2 — Đau thắt ngực không điển hình" },
-    { value: "3", label: "3 — Đau ngực không do tim" },
-    { value: "4", label: "4 — Không có triệu chứng" },
+    { value: "1", label: { vi: "1 — Đau thắt ngực điển hình", en: "1 — Typical angina" } },
+    { value: "2", label: { vi: "2 — Đau thắt ngực không điển hình", en: "2 — Atypical angina" } },
+    { value: "3", label: { vi: "3 — Đau ngực không do tim", en: "3 — Non-cardiac chest pain" } },
+    { value: "4", label: { vi: "4 — Không có triệu chứng", en: "4 — Asymptomatic" } },
   ],
   fbs: [
-    { value: "0", label: "Không (≤ 120 mg/dL)" },
-    { value: "1", label: "Có (> 120 mg/dL)" },
+    { value: "0", label: { vi: "Không (≤ 120 mg/dL)", en: "No (≤ 120 mg/dL)" } },
+    { value: "1", label: { vi: "Có (> 120 mg/dL)", en: "Yes (> 120 mg/dL)" } },
   ],
   restecg: [
-    { value: "0", label: "0 — Bình thường" },
-    { value: "1", label: "1 — Bất thường sóng ST-T" },
-    { value: "2", label: "2 — Dày thất trái (tiêu chuẩn Estes)" },
+    { value: "0", label: { vi: "0 — Bình thường", en: "0 — Normal" } },
+    { value: "1", label: { vi: "1 — Bất thường sóng ST-T", en: "1 — ST-T wave abnormality" } },
+    { value: "2", label: { vi: "2 — Dày thất trái (tiêu chuẩn Estes)", en: "2 — Left ventricular hypertrophy (Estes criteria)" } },
   ],
   exang: [
-    { value: "0", label: "Không" },
-    { value: "1", label: "Có đau thắt ngực khi gắng sức" },
+    { value: "0", label: { vi: "Không", en: "No" } },
+    { value: "1", label: { vi: "Có đau thắt ngực khi gắng sức", en: "Yes" } },
   ],
   slope: [
-    { value: "1", label: "1 — Dốc lên (Upsloping)" },
-    { value: "2", label: "2 — Phẳng (Flat)" },
-    { value: "3", label: "3 — Dốc xuống (Downsloping)" },
+    { value: "1", label: { vi: "1 — Dốc lên (Upsloping)", en: "1 — Upsloping" } },
+    { value: "2", label: { vi: "2 — Phẳng (Flat)", en: "2 — Flat" } },
+    { value: "3", label: { vi: "3 — Dốc xuống (Downsloping)", en: "3 — Downsloping" } },
   ],
   ca: [
-    { value: "0", label: "0 mạch máu" },
-    { value: "1", label: "1 mạch máu" },
-    { value: "2", label: "2 mạch máu" },
-    { value: "3", label: "3 mạch máu" },
+    { value: "0", label: { vi: "0 mạch máu", en: "0 vessels" } },
+    { value: "1", label: { vi: "1 mạch máu", en: "1 vessel" } },
+    { value: "2", label: { vi: "2 mạch máu", en: "2 vessels" } },
+    { value: "3", label: { vi: "3 mạch máu", en: "3 vessels" } },
   ],
   thal: [
-    { value: "3", label: "3 — Bình thường" },
-    { value: "6", label: "6 — Khiếm khuyết cố định" },
-    { value: "7", label: "7 — Khiếm khuyết có thể đảo ngược" },
+    { value: "3", label: { vi: "3 — Bình thường", en: "3 — Normal" } },
+    { value: "6", label: { vi: "6 — Khiếm khuyết cố định", en: "6 — Fixed defect" } },
+    { value: "7", label: { vi: "7 — Khiếm khuyết có thể đảo ngược", en: "7 — Reversible defect" } },
   ],
 } as const;

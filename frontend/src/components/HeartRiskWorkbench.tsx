@@ -1,7 +1,8 @@
 "use client";
 
-import { FormEvent, useMemo, useRef, useState } from "react";
-import { getApiBaseUrl, predictHeartDisease } from "@/lib/api";
+import { FormEvent, useEffect, useRef, useState } from "react";
+import { ApiClientError, predictHeartDisease, type PredictionError } from "@/lib/api";
+import { FORM_COPY, type Language } from "@/lib/translations";
 import {
   BinaryFlag,
   CaCount,
@@ -19,7 +20,7 @@ import {
 } from "@/types/heart";
 import { PredictionPanel } from "@/components/PredictionPanel";
 
-type FormErrors = Partial<Record<keyof HeartDiseaseFormState, string>>;
+type FormErrors = Partial<Record<keyof HeartDiseaseFormState, "requiredNumber" | "requiredSelect" | "invalidNumber" | "range">>;
 
 function validateAndParseForm(
   form: HeartDiseaseFormState
@@ -30,33 +31,22 @@ function validateAndParseForm(
     const rule = NUMERIC_RULES[key];
     const raw = form[key].trim();
     if (raw === "") {
-      errors[key] = `Vui lòng nhập ${rule.label.toLowerCase()}.`;
+      errors[key] = "requiredNumber";
       return;
     }
     const num = Number(raw);
     if (Number.isNaN(num)) {
-      errors[key] = "Giá trị phải là số hợp lệ.";
+      errors[key] = "invalidNumber";
       return;
     }
     if (num < rule.min || num > rule.max) {
-      errors[key] = `Khoảng hợp lệ: ${rule.min} – ${rule.max} ${rule.unit}.`;
+      errors[key] = "range";
     }
   });
 
-  const requiredSelects: Array<{ key: keyof HeartDiseaseFormState; label: string }> = [
-    { key: "sex", label: "giới tính" },
-    { key: "cp", label: "loại đau thắt ngực" },
-    { key: "fbs", label: "đường huyết lúc đói" },
-    { key: "restecg", label: "kết quả điện tâm đồ" },
-    { key: "exang", label: "đau ngực khi gắng sức" },
-    { key: "slope", label: "độ dốc đoạn ST" },
-    { key: "ca", label: "số mạch máu nhuộm màu" },
-    { key: "thal", label: "chỉ số Thalassemia" },
-  ];
-
-  requiredSelects.forEach(({ key, label }) => {
+  (Object.keys(SELECT_OPTIONS) as Array<keyof typeof SELECT_OPTIONS>).forEach((key) => {
     if (form[key].trim() === "") {
-      errors[key] = `Vui lòng chọn ${label}.`;
+      errors[key] = "requiredSelect";
     }
   });
 
@@ -85,15 +75,22 @@ function validateAndParseForm(
 }
 
 export function HeartRiskWorkbench() {
+  const [language, setLanguage] = useState<Language>("vi");
+  const copy = FORM_COPY[language];
+
+  useEffect(() => {
+    document.documentElement.lang = language;
+    document.title = copy.pageTitle;
+  }, [language, copy.pageTitle]);
+
   const [form, setForm] = useState<HeartDiseaseFormState>(DEFAULT_FORM_STATE);
   const [errors, setErrors] = useState<FormErrors>({});
   const [result, setResult] = useState<PredictionResult | null>(null);
-  const [apiError, setApiError] = useState<string | null>(null);
+  const [apiError, setApiError] = useState<PredictionError | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isColdStart, setIsColdStart] = useState(false);
 
   const abortControllerRef = useRef<AbortController | null>(null);
-  const apiBaseUrl = useMemo(() => getApiBaseUrl(), []);
 
   function updateField(field: keyof HeartDiseaseFormState, value: string) {
     setForm((prev) => ({ ...prev, [field]: value }));
@@ -130,11 +127,7 @@ export function HeartRiskWorkbench() {
       });
       setResult(prediction);
     } catch (err) {
-      if (err instanceof Error) {
-        setApiError(err.message);
-      } else {
-        setApiError("Đã xảy ra lỗi không xác định khi gọi API dự đoán.");
-      }
+      setApiError(err instanceof ApiClientError ? err.code : "unavailable");
     } finally {
       setIsLoading(false);
       setIsColdStart(false);
@@ -161,6 +154,15 @@ export function HeartRiskWorkbench() {
     setForm(DEFAULT_FORM_STATE);
     setErrors({});
     setApiError(null);
+  }
+
+  function fieldError(field: keyof HeartDiseaseFormState) {
+    const error = errors[field];
+    if (error === "range") {
+      const { min, max, unit } = NUMERIC_RULES[field as keyof typeof NUMERIC_RULES];
+      return `${copy.range}: ${min} – ${max} ${field === "age" ? copy.ageUnit : unit}.`;
+    }
+    return error && copy[error];
   }
 
   const inputBaseClass =
@@ -190,14 +192,25 @@ export function HeartRiskWorkbench() {
               />
             </svg>
             <span className="text-sm font-semibold tracking-[-0.01em] text-[#18181B]">
-              CardioScreen · Cleveland
+              VitaLab
             </span>
           </div>
 
-          <div className="flex items-center gap-3 font-mono text-[11px] text-[#71717A]">
-            <span>UCI 13-Feature Schema</span>
-            <span aria-hidden="true">·</span>
-            <span>FastAPI Inference</span>
+          <div role="group" aria-label={copy.language} className="inline-flex rounded-md border border-black/15 bg-white p-0.5">
+            {(["vi", "en"] as const).map((option) => (
+              <button
+                key={option}
+                type="button"
+                lang={option}
+                aria-pressed={language === option}
+                onClick={() => setLanguage(option)}
+                className={`rounded px-3 py-1.5 text-xs font-medium cursor-pointer focus-visible:outline-2 focus-visible:outline-[#9F1239] ${
+                  language === option ? "bg-[#9F1239] text-white" : "text-[#52525B] hover:bg-[#F2EFE9]"
+                }`}
+              >
+                {option === "vi" ? "Tiếng Việt" : "English"}
+              </button>
+            ))}
           </div>
         </div>
       </header>
@@ -207,15 +220,13 @@ export function HeartRiskWorkbench() {
         {/* Editorial Header */}
         <section className="max-w-[65ch] mb-10 sm:mb-12">
           <p className="font-mono text-xs uppercase tracking-[0.12em] text-[#9F1239]">
-            Hỗ trợ sàng lọc tim mạch
+            {copy.eyebrow}
           </p>
           <h1 className="mt-2 font-serif text-3xl sm:text-5xl font-medium tracking-[-0.03em] leading-[1.12] text-[#18181B]">
-            Đánh giá nguy cơ bệnh mạch vành từ chỉ số lâm sàng
+            {copy.title}
           </h1>
           <p className="mt-4 text-base leading-relaxed text-[#52525B]">
-            Nhập 13 thông số bệnh nhân theo chuẩn dữ liệu UCI Cleveland Heart Disease để
-            mô hình phân tích xác suất nguy cơ. Các trường đều có giá trị mặc định và
-            khoảng tham chiếu hợp lệ.
+            {copy.intro}
           </p>
         </section>
 
@@ -231,9 +242,9 @@ export function HeartRiskWorkbench() {
             <fieldset className="py-7 space-y-5">
               <div className="flex items-baseline justify-between gap-4">
                 <legend className="text-base font-semibold tracking-[-0.01em] text-[#18181B]">
-                  01. Thông tin nền &amp; Sinh hiệu
+                  {copy.background}
                 </legend>
-                <span className="font-mono text-[11px] text-[#71717A]">5 chỉ số</span>
+                <span className="font-mono text-[11px] text-[#71717A]">5 {copy.count}</span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
@@ -244,10 +255,10 @@ export function HeartRiskWorkbench() {
                       htmlFor="age"
                       className="text-sm font-medium text-[#18181B]"
                     >
-                      Tuổi bệnh nhân
+                      {copy.age}
                     </label>
                     <span className="font-mono text-[11px] text-[#71717A]">
-                      {NUMERIC_RULES.age.min}–{NUMERIC_RULES.age.max} tuổi
+                      {NUMERIC_RULES.age.min}–{NUMERIC_RULES.age.max} {copy.ageUnit}
                     </span>
                   </div>
                   <input
@@ -259,13 +270,13 @@ export function HeartRiskWorkbench() {
                     step={NUMERIC_RULES.age.step}
                     value={form.age}
                     onChange={(e) => updateField("age", e.target.value)}
-                    placeholder="Ví dụ: 54"
+                    placeholder={`${copy.example}: 54`}
                     className={`${inputBaseClass} ${
                       errors.age ? "border-[#9F1239]" : "border-black/15"
                     }`}
                   />
                   {errors.age && (
-                    <p className="mt-1.5 text-xs text-[#9F1239]">{errors.age}</p>
+                    <p className="mt-1.5 text-xs text-[#9F1239]">{fieldError("age")}</p>
                   )}
                 </div>
 
@@ -276,7 +287,7 @@ export function HeartRiskWorkbench() {
                       htmlFor="sex"
                       className="text-sm font-medium text-[#18181B]"
                     >
-                      Giới tính sinh học
+                      {copy.sex}
                     </label>
                     <span className="font-mono text-[11px] text-[#71717A]">0 / 1</span>
                   </div>
@@ -289,15 +300,15 @@ export function HeartRiskWorkbench() {
                       errors.sex ? "border-[#9F1239]" : "border-black/15"
                     }`}
                   >
-                    <option value="">-- Chọn giới tính --</option>
+                    <option value="">-- {copy.sexPlaceholder} --</option>
                     {SELECT_OPTIONS.sex.map((opt) => (
                       <option key={opt.value} value={opt.value}>
-                        {opt.label}
+                        {opt.label[language]}
                       </option>
                     ))}
                   </select>
                   {errors.sex && (
-                    <p className="mt-1.5 text-xs text-[#9F1239]">{errors.sex}</p>
+                    <p className="mt-1.5 text-xs text-[#9F1239]">{fieldError("sex")}</p>
                   )}
                 </div>
 
@@ -308,7 +319,7 @@ export function HeartRiskWorkbench() {
                       htmlFor="trestbps"
                       className="text-sm font-medium text-[#18181B]"
                     >
-                      Huyết áp lúc nghỉ
+                      {copy.trestbps}
                     </label>
                     <span className="font-mono text-[11px] text-[#71717A]">
                       {NUMERIC_RULES.trestbps.min}–{NUMERIC_RULES.trestbps.max} mmHg
@@ -323,13 +334,13 @@ export function HeartRiskWorkbench() {
                     step={NUMERIC_RULES.trestbps.step}
                     value={form.trestbps}
                     onChange={(e) => updateField("trestbps", e.target.value)}
-                    placeholder="Ví dụ: 130"
+                    placeholder={`${copy.example}: 130`}
                     className={`${inputBaseClass} ${
                       errors.trestbps ? "border-[#9F1239]" : "border-black/15"
                     }`}
                   />
                   {errors.trestbps && (
-                    <p className="mt-1.5 text-xs text-[#9F1239]">{errors.trestbps}</p>
+                    <p className="mt-1.5 text-xs text-[#9F1239]">{fieldError("trestbps")}</p>
                   )}
                 </div>
 
@@ -340,7 +351,7 @@ export function HeartRiskWorkbench() {
                       htmlFor="chol"
                       className="text-sm font-medium text-[#18181B]"
                     >
-                      Cholesterol huyết thanh
+                      {copy.chol}
                     </label>
                     <span className="font-mono text-[11px] text-[#71717A]">
                       {NUMERIC_RULES.chol.min}–{NUMERIC_RULES.chol.max} mg/dL
@@ -355,13 +366,13 @@ export function HeartRiskWorkbench() {
                     step={NUMERIC_RULES.chol.step}
                     value={form.chol}
                     onChange={(e) => updateField("chol", e.target.value)}
-                    placeholder="Ví dụ: 246"
+                    placeholder={`${copy.example}: 246`}
                     className={`${inputBaseClass} ${
                       errors.chol ? "border-[#9F1239]" : "border-black/15"
                     }`}
                   />
                   {errors.chol && (
-                    <p className="mt-1.5 text-xs text-[#9F1239]">{errors.chol}</p>
+                    <p className="mt-1.5 text-xs text-[#9F1239]">{fieldError("chol")}</p>
                   )}
                 </div>
 
@@ -372,7 +383,7 @@ export function HeartRiskWorkbench() {
                       htmlFor="fbs"
                       className="text-sm font-medium text-[#18181B]"
                     >
-                      Đường huyết lúc đói &gt; 120 mg/dL
+                      {copy.fbs}
                     </label>
                     <span className="font-mono text-[11px] text-[#71717A]">fbs</span>
                   </div>
@@ -385,15 +396,15 @@ export function HeartRiskWorkbench() {
                       errors.fbs ? "border-[#9F1239]" : "border-black/15"
                     }`}
                   >
-                    <option value="">-- Chọn trạng thái đường huyết --</option>
+                    <option value="">-- {copy.fbsPlaceholder} --</option>
                     {SELECT_OPTIONS.fbs.map((opt) => (
                       <option key={opt.value} value={opt.value}>
-                        {opt.label}
+                        {opt.label[language]}
                       </option>
                     ))}
                   </select>
                   {errors.fbs && (
-                    <p className="mt-1.5 text-xs text-[#9F1239]">{errors.fbs}</p>
+                    <p className="mt-1.5 text-xs text-[#9F1239]">{fieldError("fbs")}</p>
                   )}
                 </div>
               </div>
@@ -403,9 +414,9 @@ export function HeartRiskWorkbench() {
             <fieldset className="py-7 space-y-5">
               <div className="flex items-baseline justify-between gap-4">
                 <legend className="text-base font-semibold tracking-[-0.01em] text-[#18181B]">
-                  02. Triệu chứng &amp; Điện tâm đồ
+                  {copy.symptoms}
                 </legend>
-                <span className="font-mono text-[11px] text-[#71717A]">4 chỉ số</span>
+                <span className="font-mono text-[11px] text-[#71717A]">4 {copy.count}</span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
@@ -416,7 +427,7 @@ export function HeartRiskWorkbench() {
                       htmlFor="cp"
                       className="text-sm font-medium text-[#18181B]"
                     >
-                      Loại đau thắt ngực
+                      {copy.cp}
                     </label>
                     <span className="font-mono text-[11px] text-[#71717A]">cp (1–4)</span>
                   </div>
@@ -429,15 +440,15 @@ export function HeartRiskWorkbench() {
                       errors.cp ? "border-[#9F1239]" : "border-black/15"
                     }`}
                   >
-                    <option value="">-- Chọn loại đau thắt ngực --</option>
+                    <option value="">-- {copy.cpPlaceholder} --</option>
                     {SELECT_OPTIONS.cp.map((opt) => (
                       <option key={opt.value} value={opt.value}>
-                        {opt.label}
+                        {opt.label[language]}
                       </option>
                     ))}
                   </select>
                   {errors.cp && (
-                    <p className="mt-1.5 text-xs text-[#9F1239]">{errors.cp}</p>
+                    <p className="mt-1.5 text-xs text-[#9F1239]">{fieldError("cp")}</p>
                   )}
                 </div>
 
@@ -448,7 +459,7 @@ export function HeartRiskWorkbench() {
                       htmlFor="restecg"
                       className="text-sm font-medium text-[#18181B]"
                     >
-                      Kết quả điện tâm đồ lúc nghỉ
+                      {copy.restecg}
                     </label>
                     <span className="font-mono text-[11px] text-[#71717A]">
                       restecg (0–2)
@@ -463,15 +474,15 @@ export function HeartRiskWorkbench() {
                       errors.restecg ? "border-[#9F1239]" : "border-black/15"
                     }`}
                   >
-                    <option value="">-- Chọn kết quả ECG --</option>
+                    <option value="">-- {copy.restecgPlaceholder} --</option>
                     {SELECT_OPTIONS.restecg.map((opt) => (
                       <option key={opt.value} value={opt.value}>
-                        {opt.label}
+                        {opt.label[language]}
                       </option>
                     ))}
                   </select>
                   {errors.restecg && (
-                    <p className="mt-1.5 text-xs text-[#9F1239]">{errors.restecg}</p>
+                    <p className="mt-1.5 text-xs text-[#9F1239]">{fieldError("restecg")}</p>
                   )}
                 </div>
 
@@ -482,7 +493,7 @@ export function HeartRiskWorkbench() {
                       htmlFor="thalach"
                       className="text-sm font-medium text-[#18181B]"
                     >
-                      Nhịp tim tối đa đạt được
+                      {copy.thalach}
                     </label>
                     <span className="font-mono text-[11px] text-[#71717A]">
                       {NUMERIC_RULES.thalach.min}–{NUMERIC_RULES.thalach.max} bpm
@@ -497,13 +508,13 @@ export function HeartRiskWorkbench() {
                     step={NUMERIC_RULES.thalach.step}
                     value={form.thalach}
                     onChange={(e) => updateField("thalach", e.target.value)}
-                    placeholder="Ví dụ: 150"
+                    placeholder={`${copy.example}: 150`}
                     className={`${inputBaseClass} ${
                       errors.thalach ? "border-[#9F1239]" : "border-black/15"
                     }`}
                   />
                   {errors.thalach && (
-                    <p className="mt-1.5 text-xs text-[#9F1239]">{errors.thalach}</p>
+                    <p className="mt-1.5 text-xs text-[#9F1239]">{fieldError("thalach")}</p>
                   )}
                 </div>
 
@@ -514,7 +525,7 @@ export function HeartRiskWorkbench() {
                       htmlFor="exang"
                       className="text-sm font-medium text-[#18181B]"
                     >
-                      Đau ngực khi gắng sức
+                      {copy.exang}
                     </label>
                     <span className="font-mono text-[11px] text-[#71717A]">exang</span>
                   </div>
@@ -527,15 +538,15 @@ export function HeartRiskWorkbench() {
                       errors.exang ? "border-[#9F1239]" : "border-black/15"
                     }`}
                   >
-                    <option value="">-- Chọn trạng thái --</option>
+                    <option value="">-- {copy.exangPlaceholder} --</option>
                     {SELECT_OPTIONS.exang.map((opt) => (
                       <option key={opt.value} value={opt.value}>
-                        {opt.label}
+                        {opt.label[language]}
                       </option>
                     ))}
                   </select>
                   {errors.exang && (
-                    <p className="mt-1.5 text-xs text-[#9F1239]">{errors.exang}</p>
+                    <p className="mt-1.5 text-xs text-[#9F1239]">{fieldError("exang")}</p>
                   )}
                 </div>
               </div>
@@ -545,9 +556,9 @@ export function HeartRiskWorkbench() {
             <fieldset className="py-7 space-y-5">
               <div className="flex items-baseline justify-between gap-4">
                 <legend className="text-base font-semibold tracking-[-0.01em] text-[#18181B]">
-                  03. Nghiệm pháp gắng sức &amp; Mạch vành
+                  {copy.exercise}
                 </legend>
-                <span className="font-mono text-[11px] text-[#71717A]">4 chỉ số</span>
+                <span className="font-mono text-[11px] text-[#71717A]">4 {copy.count}</span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
@@ -558,7 +569,7 @@ export function HeartRiskWorkbench() {
                       htmlFor="oldpeak"
                       className="text-sm font-medium text-[#18181B]"
                     >
-                      Độ chênh xuống ST (Oldpeak)
+                      {copy.oldpeak}
                     </label>
                     <span className="font-mono text-[11px] text-[#71717A]">
                       {NUMERIC_RULES.oldpeak.min}–{NUMERIC_RULES.oldpeak.max} mm
@@ -573,13 +584,13 @@ export function HeartRiskWorkbench() {
                     step={NUMERIC_RULES.oldpeak.step}
                     value={form.oldpeak}
                     onChange={(e) => updateField("oldpeak", e.target.value)}
-                    placeholder="Ví dụ: 1.0"
+                    placeholder={`${copy.example}: 1.0`}
                     className={`${inputBaseClass} ${
                       errors.oldpeak ? "border-[#9F1239]" : "border-black/15"
                     }`}
                   />
                   {errors.oldpeak && (
-                    <p className="mt-1.5 text-xs text-[#9F1239]">{errors.oldpeak}</p>
+                    <p className="mt-1.5 text-xs text-[#9F1239]">{fieldError("oldpeak")}</p>
                   )}
                 </div>
 
@@ -590,7 +601,7 @@ export function HeartRiskWorkbench() {
                       htmlFor="slope"
                       className="text-sm font-medium text-[#18181B]"
                     >
-                      Độ dốc đoạn ST đỉnh
+                      {copy.slope}
                     </label>
                     <span className="font-mono text-[11px] text-[#71717A]">
                       slope (1–3)
@@ -605,15 +616,15 @@ export function HeartRiskWorkbench() {
                       errors.slope ? "border-[#9F1239]" : "border-black/15"
                     }`}
                   >
-                    <option value="">-- Chọn độ dốc ST --</option>
+                    <option value="">-- {copy.slopePlaceholder} --</option>
                     {SELECT_OPTIONS.slope.map((opt) => (
                       <option key={opt.value} value={opt.value}>
-                        {opt.label}
+                        {opt.label[language]}
                       </option>
                     ))}
                   </select>
                   {errors.slope && (
-                    <p className="mt-1.5 text-xs text-[#9F1239]">{errors.slope}</p>
+                    <p className="mt-1.5 text-xs text-[#9F1239]">{fieldError("slope")}</p>
                   )}
                 </div>
 
@@ -624,7 +635,7 @@ export function HeartRiskWorkbench() {
                       htmlFor="ca"
                       className="text-sm font-medium text-[#18181B]"
                     >
-                      Số mạch máu chính nhuộm màu
+                      {copy.ca}
                     </label>
                     <span className="font-mono text-[11px] text-[#71717A]">ca (0–3)</span>
                   </div>
@@ -637,15 +648,15 @@ export function HeartRiskWorkbench() {
                       errors.ca ? "border-[#9F1239]" : "border-black/15"
                     }`}
                   >
-                    <option value="">-- Chọn số mạch máu --</option>
+                    <option value="">-- {copy.caPlaceholder} --</option>
                     {SELECT_OPTIONS.ca.map((opt) => (
                       <option key={opt.value} value={opt.value}>
-                        {opt.label}
+                        {opt.label[language]}
                       </option>
                     ))}
                   </select>
                   {errors.ca && (
-                    <p className="mt-1.5 text-xs text-[#9F1239]">{errors.ca}</p>
+                    <p className="mt-1.5 text-xs text-[#9F1239]">{fieldError("ca")}</p>
                   )}
                 </div>
 
@@ -656,7 +667,7 @@ export function HeartRiskWorkbench() {
                       htmlFor="thal"
                       className="text-sm font-medium text-[#18181B]"
                     >
-                      Chỉ số Thalassemia
+                      {copy.thal}
                     </label>
                     <span className="font-mono text-[11px] text-[#71717A]">
                       thal (3 / 6 / 7)
@@ -671,15 +682,15 @@ export function HeartRiskWorkbench() {
                       errors.thal ? "border-[#9F1239]" : "border-black/15"
                     }`}
                   >
-                    <option value="">-- Chọn chỉ số thal --</option>
+                    <option value="">-- {copy.thalPlaceholder} --</option>
                     {SELECT_OPTIONS.thal.map((opt) => (
                       <option key={opt.value} value={opt.value}>
-                        {opt.label}
+                        {opt.label[language]}
                       </option>
                     ))}
                   </select>
                   {errors.thal && (
-                    <p className="mt-1.5 text-xs text-[#9F1239]">{errors.thal}</p>
+                    <p className="mt-1.5 text-xs text-[#9F1239]">{fieldError("thal")}</p>
                   )}
                 </div>
               </div>
@@ -693,7 +704,7 @@ export function HeartRiskWorkbench() {
                   disabled={isLoading}
                   className="inline-flex items-center justify-center rounded-md bg-[#9F1239] px-6 py-3 text-sm font-semibold text-white transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:bg-[#881337] active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9F1239] cursor-pointer"
                 >
-                  {isLoading ? "Đang phân tích..." : "Dự đoán"}
+                  {isLoading ? copy.submitting : copy.predict}
                 </button>
 
                 <button
@@ -702,7 +713,7 @@ export function HeartRiskWorkbench() {
                   disabled={isLoading}
                   className="inline-flex items-center justify-center rounded-md border border-black/15 bg-white px-5 py-3 text-sm font-medium text-[#18181B] transition-colors duration-150 hover:bg-[#F2EFE9] active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#18181B] cursor-pointer"
                 >
-                  Xóa dữ liệu
+                  {copy.clear}
                 </button>
               </div>
 
@@ -712,7 +723,7 @@ export function HeartRiskWorkbench() {
                 disabled={isLoading}
                 className="text-xs font-medium text-[#52525B] underline underline-offset-4 hover:text-[#18181B] disabled:opacity-50 cursor-pointer"
               >
-                Khôi phục giá trị mặc định
+                {copy.reset}
               </button>
             </div>
           </form>
@@ -724,7 +735,7 @@ export function HeartRiskWorkbench() {
               isLoading={isLoading}
               isColdStart={isColdStart}
               error={apiError}
-              apiBaseUrl={apiBaseUrl}
+              language={language}
               onRetry={() => void executePrediction()}
             />
           </div>
@@ -735,9 +746,8 @@ export function HeartRiskWorkbench() {
       <footer className="border-t border-black/10 bg-[#F9F8F6] mt-16">
         <div className="mx-auto max-w-6xl px-5 sm:px-8 py-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-[#71717A]">
           <p>
-            Bộ dữ liệu tham chiếu: UCI Cleveland Heart Disease (13 biến đầu vào).
+            {copy.source}
           </p>
-          <p className="font-mono">NEXT_PUBLIC_API_URL → FastAPI /predict</p>
         </div>
       </footer>
     </div>

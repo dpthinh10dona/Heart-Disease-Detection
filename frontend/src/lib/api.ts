@@ -6,58 +6,26 @@ import {
 
 const DEFAULT_LOCAL_API_URL = "http://127.0.0.1:7860";
 
-export function getApiBaseUrl(): string {
+function getApiBaseUrl(): string {
   const configured = process.env.NEXT_PUBLIC_API_URL?.trim();
   const base = configured && configured.length > 0 ? configured : DEFAULT_LOCAL_API_URL;
   return base.replace(/\/+$/, "");
 }
 
-export class ApiClientError extends Error {
-  status?: number;
-  isTimeout?: boolean;
-  isNetworkError?: boolean;
+export type PredictionError = "invalidResponse" | "unavailable" | "timeout" | "cancelled";
 
-  constructor(
-    message: string,
-    options?: { status?: number; isTimeout?: boolean; isNetworkError?: boolean }
-  ) {
-    super(message);
+export class ApiClientError extends Error {
+  constructor(public readonly code: PredictionError) {
+    super(code);
     this.name = "ApiClientError";
-    this.status = options?.status;
-    this.isTimeout = options?.isTimeout;
-    this.isNetworkError = options?.isNetworkError;
   }
 }
 
-function classifyRisk(probabilityPercent: number, prediction: 0 | 1): {
-  riskLevel: RiskLevel;
-  riskLabel: string;
-  summary: string;
-} {
+function classifyRisk(probabilityPercent: number, prediction: 0 | 1): RiskLevel {
   if (probabilityPercent >= 65 || (prediction === 1 && probabilityPercent >= 50)) {
-    return {
-      riskLevel: "high",
-      riskLabel: "Nguy cơ cao",
-      summary:
-        "Các chỉ số lâm sàng cho thấy xác suất bất thường tim mạch ở mức cao. Khuyến nghị trao đổi trực tiếp với bác sĩ chuyên khoa tim mạch để được thăm khám chuyên sâu.",
-    };
+    return "high";
   }
-
-  if (probabilityPercent >= 35) {
-    return {
-      riskLevel: "moderate",
-      riskLabel: "Nguy cơ trung bình",
-      summary:
-        "Một số chỉ số nằm ở ngưỡng cần theo dõi. Nên kiểm tra lại huyết áp, mỡ máu định kỳ và tham vấn bác sĩ nếu xuất hiện triệu chứng đau ngực hoặc khó thở.",
-    };
-  }
-
-  return {
-    riskLevel: "low",
-    riskLabel: "Nguy cơ thấp",
-    summary:
-      "Tổ hợp chỉ số hiện tại tương đồng với nhóm ít có dấu hiệu bệnh mạch vành trong dữ liệu huấn luyện. Vẫn nên duy trì khám sức khỏe định kỳ.",
-  };
+  return probabilityPercent >= 35 ? "moderate" : "low";
 }
 
 function normalizePredictionResponse(data: Record<string, unknown>): PredictionResult {
@@ -69,19 +37,15 @@ function normalizePredictionResponse(data: Record<string, unknown>): PredictionR
     probability > 1 ||
     (prediction !== 0 && prediction !== 1)
   ) {
-    throw new ApiClientError("Phản hồi dự đoán từ Backend không đúng định dạng.");
+    throw new ApiClientError("invalidResponse");
   }
 
   const probabilityPercent = Number((probability * 100).toFixed(1));
 
-  const classified = classifyRisk(probabilityPercent, prediction);
-
   return {
     probability: probabilityPercent,
     prediction,
-    riskLevel: classified.riskLevel,
-    riskLabel: classified.riskLabel,
-    summary: classified.summary,
+    riskLevel: classifyRisk(probabilityPercent, prediction),
     raw: data,
   };
 }
@@ -142,20 +106,7 @@ export async function predictHeartDisease(
     });
 
     if (!response.ok) {
-      let detailMessage = `Máy chủ trả về mã lỗi ${response.status}.`;
-      try {
-        const errorBody = (await response.json()) as Record<string, unknown>;
-        if (typeof errorBody.detail === "string") {
-          detailMessage = errorBody.detail;
-        } else if (Array.isArray(errorBody.detail) && errorBody.detail.length > 0) {
-          detailMessage = "Dữ liệu gửi lên chưa đúng định dạng yêu cầu của Backend.";
-        } else if (typeof errorBody.message === "string") {
-          detailMessage = errorBody.message;
-        }
-      } catch {
-        // Ignore JSON parse failure on non-JSON error responses
-      }
-      throw new ApiClientError(detailMessage, { status: response.status });
+      throw new ApiClientError("unavailable");
     }
 
     const data = (await response.json()) as Record<string, unknown>;
@@ -165,20 +116,11 @@ export async function predictHeartDisease(
       throw error;
     }
 
-    if (error instanceof DOMException && error.name === "AbortError") {
-      if (timedOut) {
-        throw new ApiClientError(
-          "Quá thời gian chờ phản hồi từ máy chủ (120 giây). Nếu Backend trên Render vừa khởi động lại, vui lòng thử bấm Dự đoán thêm một lần nữa.",
-          { isTimeout: true }
-        );
-      }
-      throw new ApiClientError("Yêu cầu dự đoán đã bị hủy.");
+    if (controller.signal.aborted) {
+      throw new ApiClientError(timedOut ? "timeout" : "cancelled");
     }
 
-    throw new ApiClientError(
-      `Không thể kết nối tới Backend (${apiBaseUrl}). Vui lòng kiểm tra biến môi trường NEXT_PUBLIC_API_URL, cấu hình CORS trên FastAPI hoặc trạng thái hoạt động của Space.`,
-      { isNetworkError: true }
-    );
+    throw new ApiClientError("unavailable");
   } finally {
     clearTimeout(coldStartTimer);
     clearTimeout(timeoutTimer);

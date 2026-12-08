@@ -24,9 +24,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Sàng lọc Nguy cơ Bệnh tim | UCI Cleveland",
+  title: "VitaLab | Sàng lọc nguy cơ bệnh tim",
   description:
-    "Công cụ hỗ trợ đánh giá xác suất nguy cơ bệnh mạch vành dựa trên 13 chỉ số lâm sàng UCI Cleveland và mô hình học máy FastAPI.",
+    "Công cụ hỗ trợ đánh giá xác suất nguy cơ bệnh mạch vành dựa trên 13 chỉ số lâm sàng UCI Cleveland và mô hình học máy.",
 };
 
 export default function RootLayout({

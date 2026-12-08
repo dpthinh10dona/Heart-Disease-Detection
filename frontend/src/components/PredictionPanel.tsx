@@ -1,13 +1,15 @@
 "use client";
 
 import { PredictionResult, RiskLevel } from "@/types/heart";
+import type { PredictionError } from "@/lib/api";
+import { ERROR_COPY, REPORT_COPY, RISK_COPY, type Language } from "@/lib/translations";
 
 interface PredictionPanelProps {
   result: PredictionResult | null;
   isLoading: boolean;
   isColdStart: boolean;
-  error: string | null;
-  apiBaseUrl: string;
+  error: PredictionError | null;
+  language: Language;
   onRetry?: () => void;
 }
 
@@ -49,26 +51,26 @@ export function PredictionPanel({
   isLoading,
   isColdStart,
   error,
-  apiBaseUrl,
+  language,
   onRetry,
 }: PredictionPanelProps) {
+  const copy = REPORT_COPY[language];
+  const risk = result && RISK_COPY[language][result.riskLevel];
+
   return (
     <aside
-      aria-label="Kết quả phân tích nguy cơ"
+      aria-label={copy.ariaLabel}
       className="bg-white border border-black/10 rounded-lg p-6 sm:p-8 lg:sticky lg:top-8"
     >
       <div className="flex items-center justify-between gap-4 pb-4 border-b border-black/10">
         <div>
           <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#71717A]">
-            Báo cáo phân tích
+            {copy.report}
           </p>
           <h2 className="mt-1 text-lg font-semibold tracking-[-0.01em] text-[#18181B]">
-            Đánh giá xác suất
+            {copy.title}
           </h2>
         </div>
-        <span className="font-mono text-[11px] px-2.5 py-1 rounded border border-black/10 bg-[#F9F8F6] text-[#52525B]">
-          POST /predict
-        </span>
       </div>
 
       {/* LOADING STATE */}
@@ -97,16 +99,15 @@ export function PredictionPanel({
           {isColdStart ? (
             <div className="mt-4 rounded-md border border-[#B45309]/25 bg-[#FFFBEB] p-4 text-xs leading-relaxed text-[#78350F]">
               <p className="font-semibold text-[#92400E]">
-                Máy chủ đang khởi động lại (Cold Start)
+                {copy.coldStartTitle}
               </p>
               <p className="mt-1">
-                Backend trên Render có thể đang thức giấc từ trạng thái ngủ.
-                Vui lòng giữ nguyên trang trong khoảng 15–30 giây để hệ thống nạp mô hình.
+                {copy.coldStartMessage}
               </p>
             </div>
           ) : (
             <p className="text-xs text-[#71717A]">
-              Đang gửi 13 chỉ số lâm sàng tới mô hình để tính toán xác suất...
+              {copy.loading}
             </p>
           )}
         </div>
@@ -119,9 +120,9 @@ export function PredictionPanel({
           role="alert"
         >
           <p className="font-mono text-[11px] uppercase tracking-[0.08em] text-[#9F1239]">
-            Lỗi kết nối API
+            {copy.errorTitle}
           </p>
-          <p className="text-sm leading-relaxed text-[#18181B]">{error}</p>
+          <p className="text-sm leading-relaxed text-[#18181B]">{ERROR_COPY[language][error]}</p>
           <div className="pt-1 flex flex-wrap items-center gap-3">
             {onRetry && (
               <button
@@ -129,24 +130,21 @@ export function PredictionPanel({
                 onClick={onRetry}
                 className="px-3.5 py-2 text-xs font-medium rounded border border-[#9F1239]/30 bg-white text-[#9F1239] hover:bg-[#9F1239] hover:text-white transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9F1239] cursor-pointer"
               >
-                Thử gửi lại
+                {copy.retry}
               </button>
             )}
-            <span className="font-mono text-[11px] text-[#71717A] break-all">
-              Endpoint: {apiBaseUrl}/predict
-            </span>
           </div>
         </div>
       )}
 
       {/* RESULT STATE */}
-      {!isLoading && !error && result && (
+      {!isLoading && !error && result && risk && (
         <div className="py-6 space-y-6 animate-panel-reveal">
           {/* Primary Metric + Risk Badge */}
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <span className="text-xs font-medium text-[#52525B]">
-                Xác suất ước tính mắc bệnh tim
+                {copy.probability}
               </span>
               <div className="mt-1 flex items-baseline gap-1.5">
                 <span className="font-serif text-5xl sm:text-6xl font-medium tracking-[-0.03em] tabular-nums text-[#18181B]">
@@ -167,7 +165,7 @@ export function PredictionPanel({
                 className={`h-2 w-2 rounded-full ${RISK_STYLES[result.riskLevel].dotColor}`}
                 aria-hidden="true"
               />
-              {result.riskLabel}
+              {risk.label}
             </span>
           </div>
 
@@ -191,22 +189,22 @@ export function PredictionPanel({
               />
             </div>
             <div className="flex justify-between font-mono text-[11px] text-[#71717A] tabular-nums">
-              <span>0% (Thấp)</span>
+              <span>{copy.scaleLow}</span>
               <span>35%</span>
               <span>65%</span>
-              <span>100% (Cao)</span>
+              <span>{copy.scaleHigh}</span>
             </div>
           </div>
 
           {/* Binary Output & Interpretation */}
           <div className="pt-4 border-t border-black/10 space-y-3">
             <div className="flex items-center justify-between text-xs">
-              <span className="text-[#71717A]">Phân loại nhị phân (ngưỡng 50%)</span>
+              <span className="text-[#71717A]">{copy.binary}</span>
               <span className="font-mono font-medium text-[#18181B]">
-                {result.prediction === 1 ? "1 — Có dấu hiệu nguy cơ" : "0 — Ít dấu hiệu nguy cơ"}
+                {result.prediction === 1 ? copy.positive : copy.negative}
               </span>
             </div>
-            <p className="text-sm leading-relaxed text-[#52525B]">{result.summary}</p>
+            <p className="text-sm leading-relaxed text-[#52525B]">{risk.summary}</p>
           </div>
         </div>
       )}
@@ -215,26 +213,17 @@ export function PredictionPanel({
       {!isLoading && !error && !result && (
         <div className="py-8 space-y-5">
           <p className="text-sm leading-relaxed text-[#52525B]">
-            Biểu mẫu bên cạnh đã được điền sẵn bộ chỉ số tham khảo. Bạn có thể điều chỉnh
-            các thông số lâm sàng của bệnh nhân và nhấn{" "}
-            <span className="font-semibold text-[#18181B]">Dự đoán</span> để nhận kết quả
-            từ mô hình.
+            {copy.idle}
           </p>
 
           <dl className="divide-y divide-black/10 border-y border-black/10 text-xs">
             <div className="py-3 flex items-center justify-between gap-4">
-              <dt className="text-[#71717A]">Tập dữ liệu chuẩn</dt>
-              <dd className="font-mono text-[#18181B]">UCI Cleveland (13 đặc trưng)</dd>
+              <dt className="text-[#71717A]">{copy.dataset}</dt>
+              <dd className="font-mono text-[#18181B]">{copy.datasetValue}</dd>
             </div>
             <div className="py-3 flex items-center justify-between gap-4">
-              <dt className="text-[#71717A]">Đầu ra mô hình</dt>
-              <dd className="font-mono text-[#18181B]">Xác suất (%) &amp; Mức nguy cơ</dd>
-            </div>
-            <div className="py-3 flex items-center justify-between gap-4">
-              <dt className="text-[#71717A]">Trạng thái kết nối</dt>
-              <dd className="font-mono text-[#52525B] truncate max-w-[200px]" title={apiBaseUrl}>
-                {apiBaseUrl}
-              </dd>
+              <dt className="text-[#71717A]">{copy.output}</dt>
+              <dd className="font-mono text-[#18181B]">{copy.outputValue}</dd>
             </div>
           </dl>
         </div>
@@ -243,10 +232,7 @@ export function PredictionPanel({
       {/* CLINICAL DISCLAIMER */}
       <div className="mt-2 pt-4 border-t border-black/10">
         <p className="text-[12px] leading-relaxed text-[#71717A]">
-          <strong className="font-semibold text-[#52525B]">Lưu ý y khoa:</strong> Kết quả
-          này được tạo ra từ mô hình học máy nhằm mục đích nghiên cứu và tham khảo thông
-          tin, không có giá trị thay thế chẩn đoán, chỉ định điều trị hay tư vấn trực tiếp
-          từ bác sĩ chuyên khoa.
+          <strong className="font-semibold text-[#52525B]">{copy.notice}:</strong> {copy.disclaimer}
         </p>
       </div>
     </aside>
